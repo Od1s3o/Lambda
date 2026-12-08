@@ -41,6 +41,14 @@ En **Ajustes → Apariencia** puedes elegir el diseño: **Bento** (tarjetas redo
 
 Alternativa sin archivos: **Copiar como texto** en uno y **Pegar texto** en el otro (por ejemplo, mandándote el texto por WhatsApp o en una nota).
 
+
+## Traer tus datos de Notion
+
+1. En Notion, abre la página principal que quieras traer y pulsa **⋯** (arriba a la derecha) → **Exportar**.
+2. Formato **Markdown y CSV**, con **Incluir subpáginas** activado. Te descarga un `.zip`.
+3. En Lambda: **Ajustes → Importar desde Notion** y elige ese `.zip` sin descomprimir.
+4. La app te enseña qué ha encontrado y te deja decidir a dónde va cada base de datos (Tareas, Exámenes, Asignaturas o Apuntes). Se **añade** a lo que tengas; si no te gusta el resultado, pulsa **Deshacer**.
+
 ## 4. Cuando cambies algo de la app
 
 Sube el `index.html` nuevo al repositorio (sustituyendo el anterior) y, en `sw.js`, sube el número de `lambda-v4` (a `lambda-v5`, etc.) (y así cada vez). Eso avisa al navegador de que hay una versión nueva. Tus datos no se tocan: viven en el navegador, no en los archivos.

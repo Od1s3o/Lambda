@@ -1,6 +1,6 @@
 // Service worker: guarda una copia de la app para que abra sin conexión.
 // Si cambias index.html, sube también este archivo cambiando el número de versión.
-const CACHE = 'lambda-v4';
+const CACHE = 'lambda-v5';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

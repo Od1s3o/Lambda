@@ -477,6 +477,7 @@ h1.t,.ptitle,.ht,.big,.sec>h2,.brand,.sc b,.ring b,.calh b,.dlg h2,.set h2,.cnt 
 <div id="modal" hidden></div>
 <div id="toast" role="status" hidden></div>
 <input type="file" id="file" accept="application/json,.json" class="sr" tabindex="-1" aria-hidden="true">
+<input type="file" id="nfile" accept=".zip,.md,.markdown,.csv,application/zip,text/markdown,text/csv" multiple class="sr" tabindex="-1" aria-hidden="true">
 
 <script>
 {
@@ -765,10 +766,11 @@ function vSettings(){const st=db.settings,th=st.theme||'system';
 <div class="set"><h2>Tus datos</h2><p>Todo se guarda solo en este dispositivo y en este navegador. Haz una copia de vez en cuando: si borras los datos del navegador, se pierden.</p>
 <div class="stats"><span class="tag">${db.subjects.length} asignaturas</span><span class="tag">${db.tasks.length} tareas</span><span class="tag">${db.exams.length} exámenes</span><span class="tag">${db.pages.length} páginas</span></div>
 <div class="row"><button class="btn pri" data-act="export">${ic('down')}Exportar copia</button><button class="btn" data-act="import">${ic('up')}Importar copia</button><button class="btn" data-act="copy-json">${ic('copy')}Copiar como texto</button><button class="btn" data-act="paste-json">Pegar texto</button></div></div>
+<div class="set"><h2>Importar desde Notion</h2><p>Trae tus páginas y bases de datos de Notion: las páginas van a Apuntes (con sus subpáginas) y las bases de datos a Tareas, Exámenes o Asignaturas.</p><ol><li>En Notion, abre la página que quieras traer (o la principal de tus estudios) y pulsa <b>⋯</b> arriba a la derecha → <b>Exportar</b>.</li><li>Formato: <b>Markdown y CSV</b>. Activa <b>Incluir subpáginas</b> y pulsa Exportar. Te descarga un <code>.zip</code> (si es grande, te lo mandan por correo).</li><li>Aquí, pulsa el botón y elige ese <code>.zip</code> tal cual, sin descomprimir.</li></ol><div class="row"><button class="btn pri" data-act="notion">${ic('up')}Elegir archivo de Notion</button></div></div>
 <div class="set"><h2>Pasar los datos entre Windows y el iPhone</h2><ol><li>En el dispositivo que tiene los datos, pulsa <b>Exportar copia</b>. Se guarda un archivo <code>.json</code>.</li><li>Lleva ese archivo al otro dispositivo: por OneDrive, iCloud Drive, correo o AirDrop.</li><li>En el otro dispositivo, abre Ajustes y pulsa <b>Importar copia</b>. Sus datos se sustituyen por los del archivo.</li></ol></div>
 <div class="set"><h2>Instalar como app</h2><ol><li><b>Windows:</b> abre la web en Edge o Chrome y pulsa el icono de instalar en la barra de direcciones (o menú ⋯ → Aplicaciones → Instalar).</li><li><b>iPhone:</b> ábrela en Safari, pulsa Compartir → <b>Añadir a pantalla de inicio</b> → Añadir.</li></ol></div>
 <div class="set"><h2>Empezar de nuevo</h2><div class="row"><button class="btn" data-act="load-sample">Cargar datos de ejemplo</button><button class="btn danger" data-act="wipe">${ic('trash')}Borrar todo</button></div></div>
-<p class="mut sm" style="margin-top:18px">Lambda · versión 1.3</p>`}
+<p class="mut sm" style="margin-top:18px">Lambda · versión 1.4</p>`}
 
 /* ---------- Ventanas ---------- */
 const fld=(label,inner,tag='label')=>`<${tag} class="fld"><span>${label}</span>${inner}</${tag}>`;
@@ -830,6 +832,124 @@ function importText(txt){let d;try{d=JSON.parse(txt)}catch(e){toast('Ese archivo
  confirmBox(`Se sustituirán los datos de este dispositivo por los de la copia: ${d.subjects.length} asignaturas, ${(d.tasks||[]).length} tareas, ${(d.exams||[]).length} exámenes y ${d.pages.length} páginas.`,()=>withUndo('Copia importada',()=>{const th=db.settings.theme,u=db.settings.ui,fo=db.settings.font,pa=db.settings.pal;db=normalize(d);db.settings.theme=th;db.settings.ui=u;db.settings.font=fo;db.settings.pal=pa;applyTheme()}),'Importar')}
 $('#file').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)importText(await f.text())});
 
+/* ---------- Importar desde Notion ---------- */
+// Notion exporta un .zip (formato «Markdown y CSV"): cada página es un .md y cada base de datos un .csv.
+// 1) Abrimos el .zip sin librerías: leemos su índice y descomprimimos con DecompressionStream.
+async function unzip(buf,prefix=''){const dv=new DataView(buf),td=new TextDecoder();let e=-1;
+ for(let i=buf.byteLength-22;i>=Math.max(0,buf.byteLength-65557);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+ if(e<0)throw new Error('nozip');let n=dv.getUint16(e+10,true),cd=dv.getUint32(e+16,true);
+ if(cd===0xFFFFFFFF||n===0xFFFF){const l=e-20;if(l>=0&&dv.getUint32(l,true)===0x07064b50){const z=Number(dv.getBigUint64(l+8,true));if(dv.getUint32(z,true)===0x06064b50){n=Number(dv.getBigUint64(z+32,true));cd=Number(dv.getBigUint64(z+48,true))}}}
+ const out=[];let p=cd;
+ for(let k=0;k<n;k++){if(dv.getUint32(p,true)!==0x02014b50)break;const method=dv.getUint16(p+10,true);let cs=dv.getUint32(p+20,true),us=dv.getUint32(p+24,true);const fl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);let lo=dv.getUint32(p+42,true);
+  const name=td.decode(new Uint8Array(buf,p+46,fl));let x=p+46+fl;const xe=x+xl;
+  while(x+4<=xe){const id=dv.getUint16(x,true),sz=dv.getUint16(x+2,true);if(id===1){let q=x+4;if(us===0xFFFFFFFF){us=Number(dv.getBigUint64(q,true));q+=8}if(cs===0xFFFFFFFF){cs=Number(dv.getBigUint64(q,true));q+=8}if(lo===0xFFFFFFFF)lo=Number(dv.getBigUint64(q,true))}x+=4+sz}
+  p+=46+fl+xl+cl;if(name.endsWith('/'))continue;
+  const st=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);out.push({name:prefix+name,method,data:new Uint8Array(buf,st,cs)})}
+ return out}
+async function inflate(en){if(en.method===0)return en.data;if(en.method!==8||typeof DecompressionStream==='undefined')throw new Error('nodeflate');
+ const s=new Blob([en.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return new Uint8Array(await new Response(s).arrayBuffer())}
+async function readNotionFiles(files){const td=new TextDecoder(),got=[];
+ async function addZip(buf,prefix){for(const en of await unzip(buf,prefix)){const low=en.name.toLowerCase();
+  if(low.endsWith('.zip'))await addZip((await inflate(en)).slice().buffer,en.name.replace(/\.zip$/i,'')+'/');
+  else if(/\.(md|markdown|csv)$/.test(low))got.push({path:en.name,text:td.decode(await inflate(en))});
+  else if(low.endsWith('.html'))got.push({path:en.name,html:true})}}
+ for(const f of files){const low=f.name.toLowerCase();if(low.endsWith('.zip'))await addZip(await f.arrayBuffer(),'');else got.push({path:f.name,text:await f.text()})}
+ return got}
+// 2) Ayudantes para entender lo que exporta Notion
+const nId=s=>s.replace(/\s+[0-9a-f]{32}$/i,'').replace(/\s+[0-9a-f]{16,}$/i,'');
+const baseName=path=>nId(path.split('/').pop().replace(/\.(md|markdown|csv)$/i,'').replace(/_all$/,'')).trim();
+const dirOf=path=>path.includes('/')?path.slice(0,path.lastIndexOf('/')):'';
+const keyOf=path=>path.replace(/\.(md|markdown|csv)$/i,'').replace(/_all$/,'');
+function inlineMd(s){let t=esc(s);
+ t=t.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/__([^_]+)__/g,'<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g,'$1<i>$2</i>').replace(/~~([^~]+)~~/g,'<s>$1</s>');
+ t=t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(m,a,h)=>{const u=h.replace(/&amp;/g,'&');return/^https?:/i.test(u)?`<a href="${esc(u)}">${a}</a>`:a});return t}
+function mdToBlocks(md){const L=md.replace(/\r/g,'').split('\n'),out=[];let i=0,m;
+ while(i<L.length){const l=L[i];
+  if(/^\s*```/.test(l)){const c=[];i++;while(i<L.length&&!/^\s*```/.test(L[i]))c.push(L[i++]);i++;out.push({type:'code',text:esc(c.join('\n'))});continue}
+  if(/^\s*<aside>/i.test(l)){const c=[l.replace(/^\s*<aside>/i,'')];i++;while(i<L.length&&!/<\/aside>/i.test(L[i]))c.push(L[i++]);if(i<L.length)c.push(L[i].replace(/<\/aside>.*/i,''));i++;
+   const t=c.join(' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().replace(/^(\p{Extended_Pictographic}️?)\s*/u,'');if(t)out.push({type:'callout',text:inlineMd(t)});continue}
+  const s=l.trim();i++;if(!s)continue;
+  if((m=s.match(/^(#{1,6})\s+(.*)/)))out.push({type:'h'+Math.min(3,m[1].length),text:inlineMd(m[2])});
+  else if(/^(-{3,}|\*{3,}|_{3,})$/.test(s))out.push({type:'divider',text:''});
+  else if((m=s.match(/^[-*+]\s+\[([ xX])\]\s*(.*)/)))out.push({type:'todo',text:inlineMd(m[2]),checked:m[1]!==' '});
+  else if((m=s.match(/^[-*+]\s+(.*)/)))out.push({type:'ul',text:inlineMd(m[1])});
+  else if((m=s.match(/^\d+[.)]\s+(.*)/)))out.push({type:'ol',text:inlineMd(m[1])});
+  else if((m=s.match(/^>\s?(.*)/)))out.push({type:'quote',text:inlineMd(m[1])});
+  else if(/^\|.*\|$/.test(s)){if(!/^\|[\s:|-]+\|$/.test(s))out.push({type:'p',text:inlineMd(s.slice(1,-1).split('|').map(x=>x.trim()).join('  ·  '))})}
+  else if((m=s.match(/^!\[([^\]]*)\]\(([^)]*)\)/))){let n=m[1];try{n=n||decodeURIComponent(m[2].split('/').pop())}catch(e){n=n||'imagen'}out.push({type:'p',text:esc('🖼 '+n)})}
+  else out.push({type:'p',text:inlineMd(s.replace(/<[^>]+>/g,''))})}
+ return out.map(b=>({id:uid(),checked:false,...b}))}
+function parseMdPage(text,path){let L=text.replace(/^﻿/,'').replace(/\r/g,'').split('\n');while(L.length&&!L[0].trim())L.shift();let title=null;
+ if(L[0]&&/^#\s+/.test(L[0]))title=L.shift().replace(/^#\s+/,'').trim();
+ let j=0;while(j<L.length&&!L[j].trim())j++;let k=j;const props={};
+ while(k<L.length&&/^[^:\n#>`|*-][^:\n]{0,40}:\s.+$/.test(L[k])){const m=L[k].match(/^([^:]+):\s(.*)$/);props[m[1].trim()]=m[2].trim();k++}
+ if(k>j&&(k>=L.length||!L[k].trim()))L=L.slice(k);else for(const x in props)delete props[x];
+ return{title:title||baseName(path),props,blocks:mdToBlocks(L.join('\n'))}}
+function parseCSV(t){t=t.replace(/^﻿/,'');const rows=[];let row=[],f='',q=false;
+ for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}
+ if(f||row.length){row.push(f);rows.push(row)}return rows.filter(r=>r.some(x=>x.trim()))}
+const MES={ene:1,enero:1,jan:1,january:1,feb:2,febrero:2,february:2,mar:3,marzo:3,march:3,abr:4,abril:4,apr:4,april:4,may:5,mayo:5,jun:6,junio:6,june:6,jul:7,julio:7,july:7,ago:8,agosto:8,aug:8,august:8,sep:9,sept:9,septiembre:9,setiembre:9,september:9,oct:10,octubre:10,october:10,nov:11,noviembre:11,november:11,dic:12,diciembre:12,dec:12,december:12};
+function parseDate(v){if(!v)return null;const s=norm(String(v).split(/→|->/)[0]).trim();let d=null,m;
+ if((m=s.match(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/)))d=[+m[1],+m[2],+m[3]];
+ else if((m=s.match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/))){let a=+m[1],b=+m[2],y=+m[3];if(y<100)y+=2000;d=b>12&&a<=12?[y,a,b]:[y,b,a]}
+ else if((m=s.match(/([a-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})/))&&(MES[m[1]]||MES[m[1].slice(0,3)]))d=[+m[3],MES[m[1]]||MES[m[1].slice(0,3)],+m[2]];
+ else if((m=s.match(/(\d{1,2})\s+(?:de\s+)?([a-z]+)\.?,?\s+(?:de\s+)?(\d{4})/))&&(MES[m[2]]||MES[m[2].slice(0,3)]))d=[+m[3],MES[m[2]]||MES[m[2].slice(0,3)],+m[1]];
+ if(!d||d[1]<1||d[1]>12||d[2]<1||d[2]>31)return null;let time='';
+ const tm=s.replace(/\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}/,'').match(/(\d{1,2}):(\d{2})\s*([ap])?\.?\s?m?/);
+ if(tm){let h=+tm[1];if(tm[3]==='p'&&h<12)h+=12;if(tm[3]==='a'&&h===12)h=0;time=pad(h)+':'+tm[2]}
+ return{date:`${d[0]}-${pad(d[1])}-${pad(d[2])}`,time}}
+function mapStatus(v){const s=norm(v).trim();if(!s)return null;if(/(not started|sin empezar|pendiente|por hacer|^to ?do$|^no$|false|sin hacer)/.test(s))return'todo';
+ if(/(done|hech|complet|entregad|terminad|finaliz|listo|^yes$|^si$|^sí$|true|aprobad)/.test(s))return'done';if(/(progres|curso|doing|haciendo|empezad|started|working)/.test(s))return'doing';return'todo'}
+const relName=v=>String(v||'').replace(/\s*\([^)]*(https?:|\.md|%20)[^)]*\)/g,'').split(',')[0].trim();
+const COLS={date:['fecha','date','due','entrega','fecha de entrega','deadline','vencimiento','dia','cuando','fecha limite','fecha del examen','when'],status:['estado','status','progreso','progress'],done:['hecho','done','completado','completed','entregado','terminado','check'],subject:['asignatura','asignaturas','materia','subject','course','curso','clase','modulo'],type:['tipo','type','categoria','category','etiquetas','tags'],grade:['nota','calificacion','grade','score','puntuacion','resultado'],place:['lugar','sitio','place','location','aula','ubicacion','sede'],conv:['convocatoria','sesion'],sem:['semestre','cuatrimestre','semester','term','periodo'],ects:['creditos','ects','credits'],notes:['notas','descripcion','description','comentarios','notes','detalles'],time:['hora','time']};
+function colOf(head,key){const H=head.map(h=>norm(h).trim());for(const w of COLS[key]){const i=H.findIndex((h,j)=>j>0&&h===w);if(i>0)return i}for(const w of COLS[key]){const i=H.findIndex((h,j)=>j>0&&h.includes(w));if(i>0)return i}return-1}
+function guessKind(name,head){const n=norm(name);if(/exam/.test(n))return'exams';if(/(asignatura|materia|subject|course|curso)/.test(n))return'subjects';
+ if(/(tarea|task|pec|entrega|deber|practica|pendiente|homework|assignment|to.?do)/.test(n))return'tasks';
+ if(colOf(head,'date')>0&&(colOf(head,'status')>0||colOf(head,'done')>0))return'tasks';return'pages'}
+const mapType=v=>{const s=norm(v);if(!s)return'';if(s.includes('pec'))return'PEC';if(s.includes('pract'))return'Práctica';if(s.includes('ejerc'))return'Ejercicios';if(s.includes('trabajo'))return'Trabajo';if(s.includes('lectur'))return'Lectura';return'Otro'};
+const mapConv=v=>{const s=norm(v);if(!s)return'';if(/(ene|feb|jan)/.test(s))return'Enero/Febrero';if(/jun/.test(s))return'Junio';if(/(sep|set)/.test(s))return'Septiembre';return'Otra'};
+// 3) Analizar y mostrar lo encontrado antes de importar
+async function importNotion(files){if(!files.length)return;toast('Leyendo el archivo de Notion…');let got;
+ try{got=await readNotionFiles([...files])}catch(e){toast(e.message==='nodeflate'?'Este navegador no puede abrir el .zip: descomprímelo y elige los .md y .csv':'No he podido abrir ese archivo');return}
+ const md=got.filter(g=>g.text!=null&&/\.(md|markdown)$/i.test(g.path));let csv=got.filter(g=>g.text!=null&&/\.csv$/i.test(g.path));
+ if(!md.length&&!csv.length){toast(got.some(g=>g.html)?'Ese archivo está en HTML: exporta desde Notion en «Markdown y CSV»':'No hay páginas ni bases de datos en ese archivo');return}
+ const allK=new Set(csv.filter(c=>/_all\.csv$/i.test(c.path)).map(c=>keyOf(c.path)));csv=csv.filter(c=>/_all\.csv$/i.test(c.path)||!allK.has(keyOf(c.path)));
+ const dbs=csv.map(c=>{const rows=parseCSV(c.text);const head=rows[0]||[];return{key:keyOf(c.path),name:baseName(c.path),head,rows:rows.slice(1),kind:guessKind(baseName(c.path),head)}}).filter(d=>d.head.length);
+ const KINDS=[['tasks','Tareas y entregas'],['exams','Exámenes'],['subjects','Asignaturas'],['pages','Páginas de apuntes'],['skip','No importar']];
+ modal({title:'Importar desde Notion',save:'Importar',focus:false,body:`<p style="margin:0">He encontrado <b>${md.length} ${md.length===1?'página':'páginas'}</b>${dbs.length?` y <b>${dbs.length} ${dbs.length===1?'base de datos':'bases de datos'}</b>`:''}. Dime dónde va cada base de datos:</p>
+${dbs.map((d,i)=>fld(`${esc(d.name)} · ${d.rows.length} ${d.rows.length===1?'fila':'filas'}`,`<select class="in" name="k${i}">${opts(KINDS,d.kind)}</select><span class="sm mut">Columnas: ${esc(d.head.slice(0,6).join(', '))}${d.head.length>6?'…':''}</span>`)).join('')}
+<p class="sm mut" style="margin:0">Se añade a lo que ya tienes; no se borra nada. Si no te convence, podrás pulsar «Deshacer».</p>`,
+ onSave:f=>{dbs.forEach((d,i)=>d.kind=f.elements['k'+i].value);setTimeout(()=>doImportNotion(md,dbs),0)}})}
+function doImportNotion(md,dbs){let nP=0,nT=0,nE=0,nS=0;const now=Date.now();const snap=JSON.stringify(db);
+ (()=>{
+  const subj=name=>{const n=relName(name);if(!n)return'';let s=db.subjects.find(x=>norm(x.name)===norm(n));if(!s){s={id:uid(),name:n,emoji:'📘',color:nextColor(),sem:'1',ects:'',temas:[]};db.subjects.push(s);nS++}return s.id};
+  const rowPage=new Map();
+  for(const d of dbs){if(d.kind==='skip'||d.kind==='pages')continue;const H=d.head,c=k=>colOf(H,k),g=(r,k)=>{const i=c(k);return i>0?(r[i]||'').trim():''};
+   for(const r of d.rows){const title=(r[0]||'').trim();if(!title)continue;
+    if(d.kind==='subjects'){let s=db.subjects.find(x=>norm(x.name)===norm(title));if(!s){s={id:uid(),name:title,emoji:'📘',color:nextColor(),sem:'1',ects:'',temas:[]};db.subjects.push(s);nS++}
+     const sem=norm(g(r,'sem'));if(sem)s.sem=/(2|segund|second|spring)/.test(sem)?'2':/(anual|year)/.test(sem)?'A':'1';const ec=g(r,'ects').match(/[\d.,]+/);if(ec)s.ects=ec[0].replace(',','.');rowPage.set(norm(title),{sid:s.id})}
+    else if(d.kind==='tasks'){const dt=parseDate(g(r,'date'));const st=mapStatus(g(r,'status'))||mapStatus(g(r,'done'))||'todo';
+     db.tasks.push({id:uid(),created:now,title,subjectId:subj(g(r,'subject')),type:mapType(g(r,'type'))||(/\bpec\b/i.test(title)?'PEC':'Otro'),due:dt?dt.date:'',status:st,grade:g(r,'grade'),notes:g(r,'notes')});nT++;rowPage.set(norm(title),{sid:db.tasks[db.tasks.length-1].subjectId})}
+    else if(d.kind==='exams'){const dt=parseDate(g(r,'date'));if(!dt)continue;const tm=g(r,'time').match(/(\d{1,2}):(\d{2})/);
+     db.exams.push({id:uid(),subjectId:subj(g(r,'subject'))||subj(title),title:g(r,'subject')?title:'Examen',date:dt.date,time:dt.time||(tm?pad(+tm[1])+':'+tm[2]:''),place:g(r,'place'),conv:mapConv(g(r,'conv')),grade:g(r,'grade')});nE++;rowPage.set(norm(title),{sid:db.exams[db.exams.length-1].subjectId})}}}
+  // Páginas: las filas de bases de datos ya convertidas solo se importan si tienen contenido propio
+  const mapped=dbs.filter(d=>d.kind!=='pages'&&d.kind!=='skip').map(d=>d.key+'/');
+  const parsed=md.map(m=>({m,p:parseMdPage(m.text,m.path),key:keyOf(m.path)}));const idBy=new Map();
+  for(const x of parsed){const inMapped=mapped.find(k=>x.m.path.startsWith(k)&&!x.m.path.slice(k.length).includes('/'));const hasBody=x.p.blocks.some(b=>b.type!=='divider'&&strip(b.text).trim());
+   if(inMapped&&!hasBody)continue;const blocks=x.p.blocks.length?x.p.blocks:[B('p')];
+   const props=Object.entries(x.p.props);if(props.length&&!inMapped)blocks.unshift(...props.map(([a,b])=>({id:uid(),type:'ul',text:`<b>${esc(a)}:</b> ${esc(relName(b)||b)}`,checked:false})));
+   const pg={id:uid(),title:x.p.title,icon:'📄',parentId:null,subjectId:(inMapped&&rowPage.get(norm(x.p.title))?.sid)||'',created:now,updated:now,blocks,_dir:dirOf(x.m.path),_in:!!inMapped};
+   db.pages.push(pg);idBy.set(x.key,pg);nP++}
+  // Bases de datos en modo «páginas» sin .md de sus filas: cada fila se convierte en una página
+  for(const d of dbs){if(d.kind!=='pages')continue;if(md.some(m=>m.path.startsWith(d.key+'/')))continue;
+   for(const r of d.rows){const t=(r[0]||'').trim();if(!t)continue;const blocks=d.head.slice(1).map((h,i)=>r[i+1]&&r[i+1].trim()?{id:uid(),type:'ul',text:`<b>${esc(h)}:</b> ${esc(relName(r[i+1])||r[i+1])}`,checked:false}:null).filter(Boolean);
+    db.pages.push({id:uid(),title:t,icon:'📄',parentId:null,subjectId:'',created:now,updated:now,blocks:blocks.length?blocks:[B('p')]});nP++}}
+  // Jerarquía: cada página cuelga de la página de su carpeta (o de la más cercana hacia arriba)
+  for(const pg of idBy.values()){let dir=pg._dir;if(!pg._in)while(dir){const par=idBy.get(dir);if(par&&par!==pg){pg.parentId=par.id;break}dir=dirOf(dir)}delete pg._dir;delete pg._in}
+  ui.view='notes';ui.id=null})();
+ save();render();toast(`Importado de Notion: ${nP} páginas, ${nT} tareas, ${nE} exámenes y ${nS} asignaturas`,()=>{db=normalize(JSON.parse(snap));save();render();toast('Deshecho')})}
+$('#nfile').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';importNotion(fs)});
+
 /* ---------- Menús flotantes ---------- */
 let pop=null,popClose=null;
 function openPop(anchor,html,onPick,onClose){closePop();const d=document.createElement('div');d.className='pop';d.setAttribute('role','menu');d.innerHTML=html;document.body.appendChild(d);
@@ -873,6 +993,7 @@ const A={
  ui:el=>{db.settings.ui=el.dataset.v;applyTheme();save();render()},
  export:()=>exportData(),
  import:()=>$('#file').click(),
+ notion:()=>$('#nfile').click(),
  'copy-json':async()=>{flush();try{await navigator.clipboard.writeText(JSON.stringify(db));toast('Copiado. Pégalo en «Pegar texto» del otro dispositivo.')}catch(e){modal({title:'Copia como texto',body:`<p class="mut sm" style="margin:0">Selecciona todo el texto y cópialo.</p><textarea class="in" rows="10" readonly>${esc(JSON.stringify(db))}</textarea>`})}},
  'paste-json':()=>modal({title:'Pegar copia',save:'Importar',body:fld('Pega aquí el texto de la copia',`<textarea class="in" name="j" rows="10" required></textarea>`),onSave:f=>{const v=f.elements.j.value;setTimeout(()=>importText(v),0)}}),
  'load-sample':()=>confirmBox('Se añadirán asignaturas, tareas, exámenes y apuntes de ejemplo a lo que ya tienes.',()=>withUndo('Ejemplo cargado',()=>sample(db)),'Cargar ejemplo'),
